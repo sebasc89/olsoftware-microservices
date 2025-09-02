@@ -1,0 +1,33 @@
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+WORKDIR /app
+EXPOSE 80
+EXPOSE 443
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+# Copy project files
+COPY ["Product.API/Product.API.csproj", "Product.API/"]
+COPY ["Product.Application/Product.Application.csproj", "Product.Application/"]
+COPY ["Product.Domain/Product.Domain.csproj", "Product.Domain/"]
+COPY ["Product.Infrastructure/Product.Infrastructure.csproj", "Product.Infrastructure/"]
+COPY ["../../../Shared/Shared.Common/Shared.Common.csproj", "../../../Shared/Shared.Common/"]
+COPY ["../../../Shared/Shared.Infrastructure/Shared.Infrastructure.csproj", "../../../Shared/Shared.Infrastructure/"]
+
+# Restore dependencies
+RUN dotnet restore "Product.API/Product.API.csproj"
+
+# Copy everything else
+COPY . .
+
+# Build
+WORKDIR "/src/Product.API"
+RUN dotnet build "Product.API.csproj" -c Release -o /app/build
+
+FROM build AS publish
+RUN dotnet publish "Product.API.csproj" -c Release -o /app/publish
+
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "Product.API.dll"]

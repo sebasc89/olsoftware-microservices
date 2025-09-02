@@ -1,0 +1,95 @@
+# =============================================
+# docker-compose.yml
+# =============================================
+version: '3.8'
+
+services:
+  # SQL Server Database
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: microservices-sqlserver
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=YourStrong@Passw0rd
+      - MSSQL_PID=Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+      - ./scripts/database:/docker-entrypoint-initdb.d
+    networks:
+      - microservices-network
+
+  # User Service
+  user-service:
+    build:
+      context: ./src/Services/User
+      dockerfile: User.API/Dockerfile
+    container_name: user-service
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=https://+:443;http://+:80
+      - ASPNETCORE_HTTPS_PORT=5001
+      - ConnectionStrings__UserDb=Server=sqlserver;Database=MicroserviceUserDB;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=true;
+    ports:
+      - "5001:443"
+      - "5101:80"
+    depends_on:
+      - sqlserver
+    networks:
+      - microservices-network
+    volumes:
+      - ${APPDATA}/Microsoft/UserSecrets:/root/.microsoft/usersecrets:ro
+      - ${APPDATA}/ASP.NET/Https:/root/.aspnet/https:ro
+
+  # Product Service
+  product-service:
+    build:
+      context: ./src/Services/Product
+      dockerfile: Product.API/Dockerfile
+    container_name: product-service
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=https://+:443;http://+:80
+      - ASPNETCORE_HTTPS_PORT=5002
+      - ConnectionStrings__ProductDb=Server=sqlserver;Database=MicroserviceProductDB;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=true;
+    ports:
+      - "5002:443"
+      - "5102:80"
+    depends_on:
+      - sqlserver
+    networks:
+      - microservices-network
+    volumes:
+      - ${APPDATA}/Microsoft/UserSecrets:/root/.microsoft/usersecrets:ro
+      - ${APPDATA}/ASP.NET/Https:/root/.aspnet/https:ro
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./src/ApiGateway
+      dockerfile: Gateway.API/Dockerfile
+    container_name: api-gateway
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=https://+:443;http://+:80
+      - ASPNETCORE_HTTPS_PORT=5000
+    ports:
+      - "5000:443"
+      - "5100:80"
+    depends_on:
+      - user-service
+      - product-service
+    networks:
+      - microservices-network
+    volumes:
+      - ${APPDATA}/Microsoft/UserSecrets:/root/.microsoft/usersecrets:ro
+      - ${APPDATA}/ASP.NET/Https:/root/.aspnet/https:ro
+
+networks:
+  microservices-network:
+    driver: bridge
+
+volumes:
+  sqlserver-data:
+  
